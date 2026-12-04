@@ -93,7 +93,25 @@ If you prefer [Netlify](https://www.netlify.com/):
 
 ---
 
-## Part 5: Production Verification Checklist
+## Part 5: 1-Click All-in-One Deployment on Streamlit Community Cloud (Free)
+
+If you want to deploy the **entire Python + RAG + Gemini AI app** in one place without separate Render + Vercel servers:
+
+1. Push your repo to GitHub (`streamlit_app.py` and `requirements.txt` are already at the repo root).
+2. Go to **[share.streamlit.io](https://share.streamlit.io/)** and sign in with GitHub.
+3. Click **New app** and select:
+   - **Repository:** `MRIDULsinghRAWAT/VAPT-APIs`
+   - **Branch:** `main`
+   - **Main file path:** `streamlit_app.py`
+4. Click **Advanced settings** -> **Secrets** and add:
+   ```toml
+   GEMINI_API_KEY = "your-gemini-api-key-here"
+   ```
+5. Click **Deploy!**
+
+---
+
+## Part 6: Production Verification Checklist
 
 Once deployed, test your live cloud instance:
 - [ ] Visit `https://your-frontend.vercel.app`
