@@ -115,25 +115,20 @@ This framework bridges that gap by implementing a **spec-aware reconnaissance an
 
 ## Screenshots and Visualizations
 
-### Dynamic Attack Topology and Microservice Map
-*Live attack graph auto-generated from parsed specifications, illustrating compromised and secure routes:*
+### Upload API Specification
+*OpenAPI 3.x and Swagger 2.0 specification ingestion via file upload or remote URL:*
 
-![Attack Surface Topology - DVWS Target](screenshots/topology-dvws.png)
+![Upload API Spec](screenshots/upload-spec.jpg)
 
-### Multi-Target Assessment and Topology Clustering
-*Adaptive clustering on varying targets (e.g., VAmPI target displaying verified secure vs breached services):*
+### Endpoint Map and Attack Surface
+*Automated endpoint discovery with HTTP method filters, authentication status, and parameter counts:*
 
-![Attack Surface Topology - VAmPI Target](screenshots/topology-vampi.png)
+![Endpoint Map](screenshots/endpoint-map.jpg)
 
-### OWASP Risk Heatmap and Confirmed Vulnerability Feed
-*Live category distribution bars and detailed finding cards with CVSS ratings:*
+### RAG-Powered AI Security Chat
+*Conversational security assistant grounded in ChromaDB knowledge chunks and live scan findings:*
 
-![Risk Heatmap and Findings Feed](screenshots/risk-heatmap-findings.png)
-
-### Historical Audit Vault and Dynamic Security Posture Scorecard
-*Lifetime scan ledger with calculated 0-100 posture index and CIA threat impact summary:*
-
-![Historical Dashboard and Posture Scorecard](screenshots/dashboard-scorecard.png)
+![AI Security Chat](screenshots/ai-security-chat.jpg)
 
 ---
 
