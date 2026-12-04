@@ -63,53 +63,7 @@ This framework bridges that gap by implementing a **spec-aware reconnaissance an
 
 ## System Architecture
 
-```
-+-------------------------------------------------------------------------+
-|                          React 19 Frontend                              |
-|  +------------------+ +------------------+ +-------------------------+  |
-|  | Attack Surface   | | Real-time Scan   | | Report Generator &      |  |
-|  | Topology Graph   | | Console (Live)   | | PDF/HTML Export         |  |
-|  +------------------+ +------------------+ +-------------------------+  |
-|  | Kill-Chain       | | OWASP Risk       | | Historical Dashboard    |  |
-|  | Flowchart        | | Heatmap          | | & Scan Vault            |  |
-|  +------------------+ +------------------+ +-------------------------+  |
-+-----------------------------+-------------------------------------------+
-                              | REST API
-+-----------------------------v-------------------------------------------+
-|                       FastAPI Backend Engine                            |
-|                                                                         |
-|  +-----------------+  +----------------------+  +--------------------+  |
-|  |  Spec Parser    |  |  Attack Orchestrator |  |  CVSS v3.1         |  |
-|  |  -------------  |  |  ------------------- |  |  Scoring Engine    |  |
-|  |  * OpenAPI 3.x  |->|  * Broken Auth Module|->|  * Vector Calc     |  |
-|  |  * Swagger 2.0  |  |  * BOLA / IDOR Module|  |  * Base Score      |  |
-|  |  * Schema Parse |  |  * Rate Limit Probe  |  |  * Severity Map    |  |
-|  +-----------------+  |  * Mass Assignment   |  +--------------------+  |
-|          |            |  * Data Exposure     |           |              |
-|  +-------v---------+  +----------+-----------+  +--------v-----------+  |
-|  |  Auth Handler   |  +----------v-----------+  |  Report Engine     |  |
-|  |  -------------  |  |  Exploit Chaining    |  |  ---------------   |  |
-|  |  * Bearer / JWT |  |  ----------------    |  |  * HTML / PDF      |  |
-|  |  * Token Swap   |  |  * Multi-Stage Paths |  |  * Exec Summary    |  |
-|  |  * alg:none     |  |  * Kill-Chain Graph  |  |  * PoC Evidence    |  |
-|  +-----------------+  +----------+-----------+  +--------------------+  |
-|                                  |                                      |
-|                       +----------v-----------+                          |
-|                       |  Gemini AI Assistant |                          |
-|                       |  ------------------- |                          |
-|                       |  * Auto Code Fixes   |                          |
-|                       |  * Security Chat     |                          |
-|                       +----------------------+                          |
-+-----------------------------+-------------------------------------------+
-                              |
-                    +---------v---------+
-                    |  SQLite Database  |
-                    |  ---------------  |
-                    |  * Scan History   |
-                    |  * Findings Vault |
-                    |  * PoC Evidence   |
-                    +-------------------+
-```
+![System Architecture](screenshots/system-architecture.jpg)
 
 ---
 
