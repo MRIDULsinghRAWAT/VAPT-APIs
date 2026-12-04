@@ -143,10 +143,11 @@ All visualizations are **fully data-driven**, dynamically generated from actual 
 - **Historical Scan Vault:** All scans, findings, CVSS scores, and PoC evidence persisted in async SQLite
 - **Automated Pentest Reports:** Downloadable HTML/PDF deliverables with executive summary, risk matrix, request/response PoC snippets, and remediation guidelines
 
-### 6. AI Security Assistant and Remediation Engine (Gemini LLM)
+### 6. RAG-Powered AI Security Assistant and Remediation Engine
 
-- **One-Click AI Remediation:** Contextual vulnerability analysis directly on finding cards with plain-English exploit explanations, copy-paste FastAPI/Python fix snippets, OWASP references, and CWE mapping.
-- **Interactive Security Chat:** Natural language assistant ("Talk to Your Scan") loaded with real-time scan findings context. Generates executive briefings, bug bounty reports, and prioritizes remediation roadmaps.
+- **Vector Knowledge Base (ChromaDB + TF-IDF Fallback):** Indexes OWASP API Security Top 10 (2023), CWE references, and FastAPI remediation patterns into 23 semantic chunks with cosine-similarity retrieval (`GET /api/v1/ai/rag/status`, `POST /api/v1/ai/rag/query`).
+- **One-Click RAG Remediation:** Retrieves relevant OWASP/CWE/code-pattern chunks for each finding and generates plain-English exploit explanations, copy-paste FastAPI/Python fix snippets, and cited knowledge sources.
+- **Interactive Security Chat ("Talk to Your Scan"):** Grounded in live scan findings and retrieved RAG chunks, with strict out-of-scope guardrails that reject unrelated queries and clean markdown rendering.
 
 ---
 
@@ -155,7 +156,8 @@ All visualizations are **fully data-driven**, dynamically generated from actual 
 | Layer | Technology | Purpose |
 |---|---|---|
 | **Backend Engine** | Python 3.11+, FastAPI, Pydantic v2 | Spec ingestion, API routing, async attack orchestration |
-| **AI Assistant** | Google Gemini 3.8 Flash (`google-generativeai`) | Contextual remediation code generation, interactive security chat |
+| **RAG & Vector Store** | ChromaDB, TF-IDF Cosine Fallback | Semantic indexing and retrieval over OWASP/CWE/FastAPI knowledge base |
+| **AI Assistant** | Google Gemini 3.8 Flash (`google-generativeai`) | RAG-grounded remediation code generation and interactive security chat |
 | **Attack Layer** | httpx (async), python-jose, custom mutators | High-concurrency HTTP probing, JWT forging, token manipulation |
 | **Frontend** | React 19, Vite 8, React Router, Lucide Icons | Reactive UI, attack surface visualizer, live scan console, AI chat |
 | **Scoring** | CVSS v3.1 (`cvss` library) | Base score calculation, metric vector string generation |
