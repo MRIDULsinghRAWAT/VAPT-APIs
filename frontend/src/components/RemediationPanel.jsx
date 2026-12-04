@@ -57,7 +57,7 @@ export default function RemediationPanel({ finding, onClose }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <Sparkles size={18} style={{ color: '#818cf8' }} />
           <strong style={{ fontSize: '0.95rem', color: '#c7d2fe' }}>AI-Powered Remediation</strong>
-          <span className="badge badge-info" style={{ fontSize: '0.65rem' }}>GEMINI</span>
+          <span className="badge badge-info" style={{ fontSize: '0.65rem' }}>RAG + GEMINI</span>
         </div>
         <button
           onClick={onClose}
@@ -159,6 +159,29 @@ export default function RemediationPanel({ finding, onClose }) {
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>{result.cwe_id}</p>
             </Section>
           </div>
+
+          {/* RAG Grounded Sources */}
+          {result.rag_sources && result.rag_sources.length > 0 && (
+            <Section icon={<BookOpen size={16} />} title="RAG Grounded Knowledge Sources" color="#22d3ee">
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                {result.rag_sources.map((src, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      fontSize: '0.75rem',
+                      padding: '0.25rem 0.6rem',
+                      borderRadius: '999px',
+                      background: 'rgba(34, 211, 238, 0.1)',
+                      border: '1px solid rgba(34, 211, 238, 0.25)',
+                      color: '#67e8f9',
+                    }}
+                  >
+                    {src.section} ({src.source})
+                  </span>
+                ))}
+              </div>
+            </Section>
+          )}
         </div>
       )}
     </div>

@@ -11,7 +11,7 @@ import {
   Info,
 } from 'lucide-react'
 import { useAppContext } from '../context/AppContext'
-import { sendChatMessage } from '../services/aiApi'
+import { sendChatMessage, getRAGStatus } from '../services/aiApi'
 
 export default function AIChat() {
   const { latestFindings, scans } = useAppContext()
@@ -19,7 +19,12 @@ export default function AIChat() {
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [includeScanContext, setIncludeScanContext] = useState(true)
+  const [ragStatus, setRagStatus] = useState(null)
   const messagesEndRef = useRef(null)
+
+  useEffect(() => {
+    getRAGStatus().then(setRagStatus).catch(() => {})
+  }, [])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -52,7 +57,10 @@ export default function AIChat() {
     try {
       const history = messages.map((m) => ({ role: m.role, content: m.content }))
       const data = await sendChatMessage(trimmed, scanContext, history)
-      setMessages((prev) => [...prev, { role: 'assistant', content: data.response }])
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: data.response, sources: data.sources || [] },
+      ])
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -90,8 +98,16 @@ export default function AIChat() {
             className="badge badge-info"
             style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
           >
-            <Sparkles size={12} /> GEMINI POWERED
+            <Sparkles size={12} /> RAG + GEMINI
           </span>
+          {ragStatus?.initialized && (
+            <span
+              className="badge badge-low"
+              style={{ fontSize: '0.7rem' }}
+            >
+              KB: {ragStatus.document_count} chunks ({ragStatus.backend})
+            </span>
+          )}
         </div>
         <p>Ask questions about your scan results, get security advice, or generate reports</p>
       </div>
@@ -250,7 +266,6 @@ export default function AIChat() {
                     borderRadius: 'var(--radius-lg)',
                     fontSize: '0.88rem',
                     lineHeight: '1.6',
-                    whiteSpace: 'pre-wrap',
                     background:
                       msg.role === 'user' ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-card)',
                     border: `1px solid ${
@@ -259,7 +274,39 @@ export default function AIChat() {
                     color: 'var(--text-primary)',
                   }}
                 >
-                  {msg.content}
+                  <FormattedMessage content={msg.content} />
+                  {msg.sources && msg.sources.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: '0.75rem',
+                        paddingTop: '0.6rem',
+                        borderTop: '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.4rem',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                        RAG Sources:
+                      </span>
+                      {msg.sources.map((src, sIdx) => (
+                        <span
+                          key={sIdx}
+                          style={{
+                            fontSize: '0.7rem',
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '999px',
+                            background: 'rgba(34, 211, 238, 0.1)',
+                            border: '1px solid rgba(34, 211, 238, 0.25)',
+                            color: '#67e8f9',
+                          }}
+                        >
+                          {src.section}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             ))
@@ -356,6 +403,66 @@ export default function AIChat() {
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function FormattedMessage({ content }) {
+  const lines = (content || '').split('\n')
+
+  const renderInline = (text) => {
+    const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**')) {
+        return <strong key={idx}>{part.slice(2, -2)}</strong>
+      }
+      if (part.startsWith('`') && part.endsWith('`')) {
+        return (
+          <code
+            key={idx}
+            style={{
+              background: 'rgba(255,255,255,0.08)',
+              padding: '0.1rem 0.35rem',
+              borderRadius: '4px',
+              fontSize: '0.82em',
+            }}
+          >
+            {part.slice(1, -1)}
+          </code>
+        )
+      }
+      return part
+    })
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+      {lines.map((line, i) => {
+        const trimmed = line.trim()
+        if (!trimmed) return <div key={i} style={{ height: '0.25rem' }} />
+        if (trimmed.startsWith('### ')) {
+          return (
+            <h4 key={i} style={{ margin: '0.2rem 0', fontSize: '0.95rem', color: 'var(--accent-cyan)' }}>
+              {renderInline(trimmed.slice(4))}
+            </h4>
+          )
+        }
+        if (trimmed.startsWith('## ')) {
+          return (
+            <h3 key={i} style={{ margin: '0.25rem 0', fontSize: '1rem', color: 'var(--accent-cyan)' }}>
+              {renderInline(trimmed.slice(3))}
+            </h3>
+          )
+        }
+        if (trimmed.startsWith('- ')) {
+          return (
+            <div key={i} style={{ paddingLeft: '0.75rem' }}>
+              • {renderInline(trimmed.slice(2))}
+            </div>
+          )
+        }
+        return <div key={i}>{renderInline(line)}</div>
+      })}
     </div>
   )
 }

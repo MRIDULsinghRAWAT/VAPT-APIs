@@ -38,3 +38,12 @@ export async function sendChatMessage(message, scanContext = null, chatHistory =
   return res.data
 }
 
+/**
+ * Get the status of the RAG vector knowledge base.
+ * @returns {Object} - { initialized, backend, document_count, sources }
+ */
+export async function getRAGStatus() {
+  const res = await aiApi.get('/ai/rag/status')
+  return res.data
+}
+

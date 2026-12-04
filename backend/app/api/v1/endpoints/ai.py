@@ -7,7 +7,8 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.services.ai_service import generate_remediation, chat
+from app.services.ai_service import generate_remediation, chat_rag
+from app.services.rag_service import rag_service
 
 router = APIRouter()
 
@@ -32,6 +33,13 @@ class RemediationRequest(BaseModel):
     finding: FindingInput
 
 
+class RAGSource(BaseModel):
+    """A retrieved knowledge base source chunk."""
+    source: str
+    section: str
+    score: float
+
+
 class RemediationResponse(BaseModel):
     """AI-generated remediation advice."""
     explanation: str
@@ -39,6 +47,7 @@ class RemediationResponse(BaseModel):
     owasp_reference: str
     cwe_id: str
     risk_analysis: str
+    rag_sources: List[RAGSource] = []
 
 
 class ChatMessage(BaseModel):
@@ -56,6 +65,13 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     """AI chat response."""
     response: str
+    sources: List[RAGSource] = []
+
+
+class RAGQueryRequest(BaseModel):
+    """Direct RAG knowledge base query."""
+    query: str
+    n_results: int = 4
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────
@@ -81,17 +97,30 @@ def ai_remediate(req: RemediationRequest):
 @router.post("/chat", response_model=ChatResponse)
 def ai_chat(req: ChatRequest):
     """
-    Natural-language security chat — ask questions about scan results,
-    request bug bounty reports, or get general API security advice.
+    RAG-grounded natural-language security chat — ask questions about scan results,
+    request bug bounty reports, or get OWASP/CWE-backed security advice.
     """
     history = None
     if req.chat_history:
         history = [m.model_dump() for m in req.chat_history]
 
-    response_text = chat(
+    result = chat_rag(
         message=req.message,
         scan_context=req.scan_context,
         chat_history=history,
     )
-    return ChatResponse(response=response_text)
+    return ChatResponse(response=result["response"], sources=result["sources"])
+
+
+@router.get("/rag/status")
+def rag_status():
+    """Get the status of the RAG vector knowledge base."""
+    return rag_service.get_status()
+
+
+@router.post("/rag/query")
+def rag_query(req: RAGQueryRequest):
+    """Query the RAG security knowledge base directly."""
+    results = rag_service.query(req.query, n_results=req.n_results)
+    return {"query": req.query, "results": results}
 

@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 import google.generativeai as genai
 
 from app.core.config import settings
+from app.services.rag_service import rag_service
 
 
 def _get_model():
@@ -52,18 +53,36 @@ Respond ONLY with valid JSON matching this exact schema:
 Do not include markdown fences or any text outside the JSON object."""
 
 
-def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -> Dict[str, str]:
+def generate_remediation(
+    finding: Dict[str, Any],
+    model: Optional[Any] = None,
+    use_rag: bool = True,
+) -> Dict[str, Any]:
     """
-    Generate AI-powered remediation advice for a single vulnerability finding.
+    Generate RAG-grounded AI remediation advice for a single vulnerability finding.
 
     Args:
         finding: Dict with keys: title, category, severity, cvss_score,
                  endpoint, method, description, evidence
         model: Optional injected model instance (for testing)
+        use_rag: Whether to retrieve security documentation from the vector KB
 
     Returns:
-        Dict with keys: explanation, fix_code, owasp_reference, cwe_id, risk_analysis
+        Dict with keys: explanation, fix_code, owasp_reference, cwe_id, risk_analysis, rag_sources
     """
+    rag_chunks: List[Dict[str, Any]] = []
+    if use_rag:
+        rag_query = (
+            f"{finding.get('category', '')} {finding.get('title', '')} "
+            f"{finding.get('description', '')} remediation FastAPI"
+        ).strip()
+        rag_chunks = rag_service.query(rag_query, n_results=3)
+
+    rag_sources = [
+        {"source": c["source"], "section": c["section"], "score": c["score"]}
+        for c in rag_chunks
+    ]
+
     try:
         active_model = model or _get_model()
 
@@ -77,7 +96,20 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
             f"Evidence (PoC):\n{finding.get('evidence', 'No evidence provided')}\n"
         )
 
-        prompt = f"{REMEDIATION_SYSTEM_PROMPT}\n\n--- VULNERABILITY FINDING ---\n{finding_text}"
+        rag_block = ""
+        if rag_chunks:
+            rag_block = "\n--- RETRIEVED SECURITY KNOWLEDGE (RAG) ---\n"
+            for idx, chunk in enumerate(rag_chunks, 1):
+                rag_block += (
+                    f"[{idx}] Source: {chunk['source']} | Section: {chunk['section']}\n"
+                    f"{chunk['content']}\n\n"
+                )
+
+        prompt = (
+            f"{REMEDIATION_SYSTEM_PROMPT}\n"
+            f"{rag_block}"
+            f"\n--- VULNERABILITY FINDING ---\n{finding_text}"
+        )
 
         response = active_model.generate_content(prompt)
         text = response.text.strip()
@@ -97,6 +129,7 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
         for key in ("explanation", "fix_code", "owasp_reference", "cwe_id", "risk_analysis"):
             result.setdefault(key, "Not available.")
 
+        result["rag_sources"] = rag_sources
         return result
 
     except json.JSONDecodeError:
@@ -107,6 +140,7 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
             "owasp_reference": "See https://owasp.org/API-Security/",
             "cwe_id": "N/A",
             "risk_analysis": "Please review the finding details for risk assessment.",
+            "rag_sources": rag_sources,
         }
     except Exception as e:
         err_msg = str(e)
@@ -122,7 +156,8 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
                 "fix_code": f"@app.{method.lower()}('{endpoint}')\ndef get_resource(id: int, current_user = Depends(get_current_user), db: AsyncSession = Depends(get_db)):\n    resource = db.query(Resource).filter(Resource.id == id, Resource.owner_id == current_user.id).first()\n    if not resource:\n        raise HTTPException(status_code=404, detail='Not found')\n    return resource",
                 "owasp_reference": "API1:2023 - Broken Object Level Authorization",
                 "cwe_id": "CWE-639: Authorization Bypass Through User-Controlled Key",
-                "risk_analysis": "Critical data exposure risk across multi-tenant boundaries. Allows horizontal privilege escalation and direct data theft."
+                "risk_analysis": "Critical data exposure risk across multi-tenant boundaries. Allows horizontal privilege escalation and direct data theft.",
+                "rag_sources": rag_sources,
             }
         elif "AUTH" in cat:
             return {
@@ -130,7 +165,8 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
                 "fix_code": "from jose import jwt, JWTError\n\ndef verify_token(token: str):\n    try:\n        payload = jwt.decode(token, SECRET_KEY, algorithms=['HS256'])\n        return payload\n    except JWTError:\n        raise HTTPException(status_code=401, detail='Invalid or forged token')",
                 "owasp_reference": "API2:2023 - Broken Authentication",
                 "cwe_id": "CWE-287: Improper Authentication",
-                "risk_analysis": "Allows attackers to bypass identity verification, forge arbitrary claims, or access administrative functionality."
+                "risk_analysis": "Allows attackers to bypass identity verification, forge arbitrary claims, or access administrative functionality.",
+                "rag_sources": rag_sources,
             }
         elif "MASS" in cat or "ASSIGNMENT" in title.upper():
             return {
@@ -138,7 +174,8 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
                 "fix_code": "from pydantic import BaseModel\n\n# Whitelist ONLY allowed fields in request DTO\nclass UserUpdateRequest(BaseModel):\n    name: str\n    bio: str\n    # Note: is_admin and role are strictly excluded!\n\n@app.put('/users/{id}')\ndef update_user(id: int, data: UserUpdateRequest):\n    user.update(data.model_dump())",
                 "owasp_reference": "API6:2023 - Unrestricted Access to Sensitive Business Flows / Mass Assignment",
                 "cwe_id": "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes",
-                "risk_analysis": "Enables unauthorized privilege escalation to superuser or administrative roles directly via mutation endpoints."
+                "risk_analysis": "Enables unauthorized privilege escalation to superuser or administrative roles directly via mutation endpoints.",
+                "rag_sources": rag_sources,
             }
         elif "RATE" in cat or "LIMIT" in title.upper():
             return {
@@ -146,7 +183,8 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
                 "fix_code": "from slowapi import Limiter\nfrom slowapi.util import get_remote_address\n\nlimiter = Limiter(key_func=get_remote_address)\n\n@app.post('/api/login')\n@limiter.limit('5/minute')\ndef login(request: Request):\n    # Protect against brute-force attacks\n    pass",
                 "owasp_reference": "API4:2023 - Unrestricted Resource Consumption",
                 "cwe_id": "CWE-770: Allocation of Resources Without Limits or Throttling",
-                "risk_analysis": "Leaves authentication, OTP, and expensive computational endpoints open to automated credential stuffing."
+                "risk_analysis": "Leaves authentication, OTP, and expensive computational endpoints open to automated credential stuffing.",
+                "rag_sources": rag_sources,
             }
         else:
             return {
@@ -154,7 +192,8 @@ def generate_remediation(finding: Dict[str, Any], model: Optional[Any] = None) -
                 "fix_code": "from pydantic import BaseModel\n\nclass UserPublicResponse(BaseModel):\n    id: int\n    username: str\n    # Exclude passwords, SSNs, credit cards\n\n@app.get('/user/{id}', response_model=UserPublicResponse)\ndef get_user(id: int):\n    return db_user",
                 "owasp_reference": "API3:2023 - Broken Object Property Level Authorization",
                 "cwe_id": "CWE-200: Exposure of Sensitive Information to an Unauthorized Actor",
-                "risk_analysis": "Exposes sensitive PII or internal credentials to unauthorized consumers, facilitating secondary attacks."
+                "risk_analysis": "Exposes sensitive PII or internal credentials to unauthorized consumers, facilitating secondary attacks.",
+                "rag_sources": rag_sources,
             }
 
 
@@ -166,6 +205,8 @@ CHAT_SYSTEM_PROMPT = """You are a senior penetration tester and API security con
 You help security engineers understand scan results, write reports, and plan remediation.
 
 GUIDELINES:
+- ONLY answer questions related to the provided scan results, OpenAPI/API specifications, or the retrieved OWASP/CWE security knowledge base.
+- If the user asks an out-of-scope question (unrelated to API security, VAPT, or the scan), politely refuse and state that it is not relevant to the API documentation or scan results.
 - Ground your answers in the scan data provided (if any).
 - Be specific — reference endpoint paths, CVSS scores, and finding titles from the scan context.
 - When asked to explain a finding, describe HOW the attack works step-by-step.
@@ -175,24 +216,67 @@ GUIDELINES:
 - Use markdown formatting for readability."""
 
 
-def chat(
+def _is_greeting(text: str) -> bool:
+    cleaned = text.strip().lower().rstrip("!.?")
+    return cleaned in {"hi", "hello", "hey", "hii", "helo", "good morning", "good afternoon", "good evening"}
+
+
+def _is_in_scope(message: str, rag_chunks: List[Dict[str, Any]]) -> bool:
+    q = message.lower()
+    domain_keywords = {
+        "api", "vapt", "scan", "finding", "findings", "endpoint", "endpoints",
+        "vulnerability", "vulnerabilities", "vuln", "bola", "idor", "auth",
+        "authentication", "authorization", "jwt", "token", "rate", "limit",
+        "mass", "assignment", "exposure", "pii", "owasp", "cwe", "cvss",
+        "severity", "critical", "high", "medium", "low", "fix", "remediate",
+        "remediation", "patch", "report", "bug bounty", "bounty", "security",
+        "exploit", "chain", "kill", "spec", "openapi", "swagger", "ssrf",
+        "bfla", "cors", "headers", "summary", "summarize", "manager", "risk",
+        "prioritize", "worst", "highest", "http", "get", "post", "put", "delete",
+    }
+    if any(kw in q for kw in domain_keywords):
+        return True
+    if rag_chunks and max(c.get("score", 0.0) for c in rag_chunks) >= 0.25:
+        return True
+    return False
+
+
+def chat_rag(
     message: str,
     scan_context: Optional[Dict[str, Any]] = None,
     chat_history: Optional[List[Dict[str, str]]] = None,
     model: Optional[Any] = None,
-) -> str:
+    use_rag: bool = True,
+) -> Dict[str, Any]:
     """
-    Natural-language security chat powered by Gemini.
-
-    Args:
-        message: User's question or request
-        scan_context: Optional dict with scan results (findings list, target info)
-        chat_history: Optional list of previous messages [{"role": "user"|"assistant", "content": "..."}]
-        model: Optional injected model instance (for testing)
+    RAG-grounded natural-language security chat powered by Gemini + Vector KB.
 
     Returns:
-        AI response as a string (markdown formatted)
+        {"response": str, "sources": List[dict]}
     """
+    if _is_greeting(message):
+        findings_count = len((scan_context or {}).get("findings", []))
+        ctx_note = f" I have **{findings_count} scan findings** loaded." if findings_count else ""
+        return {
+            "response": f"Hello! I am your VAPT Security Assistant.{ctx_note} Ask me anything about your API scan results, OWASP API Top 10 vulnerabilities, or how to fix a finding.",
+            "sources": [],
+        }
+
+    rag_chunks: List[Dict[str, Any]] = []
+    if use_rag:
+        rag_chunks = rag_service.query(message.strip(), n_results=4)
+
+    if not _is_in_scope(message, rag_chunks):
+        return {
+            "response": "Not relevant to the API documentation or VAPT scan results. Please ask a question about your scanned API endpoints, findings, or OWASP/CWE security remediation.",
+            "sources": [],
+        }
+
+    rag_sources = [
+        {"source": c["source"], "section": c["section"], "score": c["score"]}
+        for c in rag_chunks
+    ]
+
     try:
         active_model = model or _get_model()
 
@@ -215,6 +299,15 @@ def chat(
                         f"  Description: {f.get('description', 'N/A')}\n\n"
                     )
 
+        rag_block = ""
+        if rag_chunks:
+            rag_block = "\n--- RETRIEVED SECURITY KNOWLEDGE (RAG) ---\n"
+            for idx, chunk in enumerate(rag_chunks, 1):
+                rag_block += (
+                    f"[{idx}] Source: {chunk['source']} | Section: {chunk['section']}\n"
+                    f"{chunk['content']}\n\n"
+                )
+
         # Build conversation history
         history_block = ""
         if chat_history:
@@ -226,42 +319,76 @@ def chat(
 
         prompt = (
             f"{CHAT_SYSTEM_PROMPT}\n"
+            f"{rag_block}"
             f"{context_block}"
             f"{history_block}"
             f"\nUSER QUESTION: {message}"
         )
 
         response = active_model.generate_content(prompt)
-        return response.text.strip()
+        return {"response": response.text.strip(), "sources": rag_sources}
 
-    except Exception as e:
-        # Fallback to local intelligent assistant if quota is exhausted
+    except Exception:
+        # Fallback to local intelligent assistant + retrieved RAG snippets if quota is exhausted
         findings = (scan_context or {}).get("findings", [])
         q = message.lower()
 
-        if "critical" in q or "highest" in q or "worst" in q:
+        if "1 line" in q or "one line" in q or "short" in q or "brief" in q:
+            if findings:
+                crits = len([f for f in findings if f.get("severity") == "critical"])
+                cats = ", ".join(sorted({f.get("category", "API") for f in findings[:4]}))
+                text = f"The scan found {len(findings)} vulnerabilities ({crits} critical) across {cats}, exposing endpoints to unauthorized access and missing rate limits."
+            else:
+                text = "No scan findings are loaded yet; run a scan in the Scan Console to summarize detected API vulnerabilities."
+
+        elif "critical" in q or "highest" in q or "worst" in q:
             crit = [f for f in findings if f.get("severity") == "critical"]
             top = crit[0] if crit else (findings[0] if findings else None)
             if top:
-                return f"### 🚨 Most Critical Risk\n\nThe highest risk vulnerability identified is **{top.get('title')}** on `{top.get('method', 'GET')} {top.get('endpoint')}`.\n\n- **CVSS Score:** `{top.get('cvss_score', '9.0+')}` (Critical)\n- **Category:** {top.get('category')}\n- **Why it matters:** {top.get('description')}\n\n**Recommendation:** Prioritize implementing authorization validation on this route before deploying to production."
-            return "No critical findings were detected in the active scan context."
+                text = f"### Most Critical Risk\n\nThe highest risk vulnerability identified is **{top.get('title')}** on `{top.get('method', 'GET')} {top.get('endpoint')}`.\n\n- **CVSS Score:** `{top.get('cvss_score', '9.0+')}` (Critical)\n- **Category:** {top.get('category')}\n- **Why it matters:** {top.get('description')}\n\n**Recommendation:** Prioritize implementing authorization validation on this route before deploying to production."
+            else:
+                text = "No critical findings were detected in the active scan context."
 
         elif "bola" in q or "idor" in q:
-            return "### 🔍 Understanding Broken Object Level Authorization (BOLA / API1:2023)\n\nBOLA occurs when an API endpoint accepts an arbitrary user or resource ID from client input (such as `/api/users/{id}`) without validating that the authenticated session actually owns that entity.\n\n**Exploitation Scenario:**\n1. User A logs in and retrieves their profile via `/api/users/101`.\n2. User A changes the URL parameter to `/api/users/102`.\n3. The backend returns User B's private data without ownership verification.\n\n**Strategic Fix:** Always enforce server-side tenancy or ownership checks: `SELECT * FROM resources WHERE id = :id AND tenant_id = :session_tenant_id`."
+            text = "### Understanding Broken Object Level Authorization (BOLA / API1:2023)\n\nBOLA occurs when an API endpoint accepts an arbitrary user or resource ID from client input (such as `/api/users/{id}`) without validating that the authenticated session actually owns that entity.\n\n**Exploitation Scenario:**\n1. User A logs in and retrieves their profile via `/api/users/101`.\n2. User A changes the URL parameter to `/api/users/102`.\n3. The backend returns User B's private data without ownership verification.\n\n**Strategic Fix:** Always enforce server-side tenancy or ownership checks: `SELECT * FROM resources WHERE id = :id AND tenant_id = :session_tenant_id`."
 
         elif "bug bounty" in q or "report" in q:
             f = findings[0] if findings else {"title": "BOLA Data Leak", "endpoint": "/api/users/{id}", "method": "GET", "severity": "Critical", "cvss_score": 9.1}
-            return f"### 📄 Bug Bounty Submission Draft\n\n**Title:** Insecure Direct Object Reference on `{f.get('method', 'GET')} {f.get('endpoint')}` Allows Unauthorized Data Access\n**Severity:** {f.get('severity', 'Critical')} (CVSS {f.get('cvss_score', 9.1)})\n\n**Summary:**\nThe application exposes sensitive user objects without verifying requestor ownership, enabling horizontal authorization bypass.\n\n**Steps to Reproduce:**\n1. Authenticate as low-privileged User A.\n2. Send a `{f.get('method', 'GET')}` request to `{f.get('endpoint')}` with target user identifier.\n3. Observe HTTP 200 response containing victim data.\n\n**Impact:**\nUnauthorized disclosure of user records across tenant boundaries."
+            text = f"### Bug Bounty Submission Draft\n\n**Title:** Insecure Direct Object Reference on `{f.get('method', 'GET')} {f.get('endpoint')}` Allows Unauthorized Data Access\n**Severity:** {f.get('severity', 'Critical')} (CVSS {f.get('cvss_score', 9.1)})\n\n**Summary:**\nThe application exposes sensitive user objects without verifying requestor ownership, enabling horizontal authorization bypass.\n\n**Steps to Reproduce:**\n1. Authenticate as low-privileged User A.\n2. Send a `{f.get('method', 'GET')}` request to `{f.get('endpoint')}` with target user identifier.\n3. Observe HTTP 200 response containing victim data.\n\n**Impact:**\nUnauthorized disclosure of user records across tenant boundaries."
 
         elif "summarize" in q or "manager" in q or "executive" in q:
             total = len(findings)
             crits = len([f for f in findings if f.get("severity") == "critical"])
             highs = len([f for f in findings if f.get("severity") == "high"])
-            return f"### 📊 Executive Summary for Leadership\n\nThe automated VAPT audit of `{scan_context.get('target_url', 'Target API')}` detected **{total} vulnerabilities**:\n- **Critical:** {crits} issues (immediate account takeover or data breach exposure)\n- **High:** {highs} issues (authentication flaws or excessive data disclosure)\n\n**Business Impact:** The current posture allows unauthorized data access across accounts. Immediate sprint priority must focus on object-level access controls and rate limiting."
+            target = (scan_context or {}).get("target_url", "Target API")
+            text = f"### Executive Summary for Leadership\n\nThe automated VAPT audit of `{target}` detected **{total} vulnerabilities**:\n- **Critical:** {crits} issues (immediate account takeover or data breach exposure)\n- **High:** {highs} issues (authentication flaws or excessive data disclosure)\n\n**Business Impact:** The current posture allows unauthorized data access across accounts. Immediate sprint priority must focus on object-level access controls and rate limiting."
 
         elif "fix first" in q or "prioritize" in q:
-            return "### 🎯 Remediation Priority Roadmap\n\n1. **Priority 1 (Immediate):** Fix Broken Object Level Authorization (BOLA) and Broken Authentication routes.\n2. **Priority 2 (Next 24h):** Add strict Pydantic/DTO response filtering to stop Excessive Data Exposure.\n3. **Priority 3 (Sprint):** Implement Redis or token-bucket rate limiting on authentication and OTP endpoints."
+            text = "### Remediation Priority Roadmap\n\n1. **Priority 1 (Immediate):** Fix Broken Object Level Authorization (BOLA) and Broken Authentication routes.\n2. **Priority 2 (Next 24h):** Add strict Pydantic/DTO response filtering to stop Excessive Data Exposure.\n3. **Priority 3 (Sprint):** Implement Redis or token-bucket rate limiting on authentication and OTP endpoints."
 
         else:
-            return f"### Security Assessment Insight\n\nBased on your active scan results ({len(findings)} findings loaded):\n\nThe primary vulnerabilities detected stem from missing authorization barriers between multi-tenant accounts and unthrottled API endpoints. Review the **Scan Console** for exact request/response PoCs and copy-paste code patches."
+            kb_hint = ""
+            if rag_chunks:
+                top_chunk = rag_chunks[0]
+                kb_hint = f"\n\n**Relevant Knowledge Base Reference ({top_chunk['section']}):**\n{top_chunk['content'][:450]}..."
+            text = f"### Security Assessment Insight\n\nBased on your active scan results ({len(findings)} findings loaded):\n\nThe primary vulnerabilities detected stem from missing authorization barriers between multi-tenant accounts and unthrottled API endpoints. Review the **Scan Console** for exact request/response PoCs and copy-paste code patches.{kb_hint}"
+
+        return {"response": text, "sources": rag_sources}
+
+
+def chat(
+    message: str,
+    scan_context: Optional[Dict[str, Any]] = None,
+    chat_history: Optional[List[Dict[str, str]]] = None,
+    model: Optional[Any] = None,
+    use_rag: bool = True,
+) -> str:
+    """Backward-compatible wrapper returning only the response text."""
+    return chat_rag(
+        message=message,
+        scan_context=scan_context,
+        chat_history=chat_history,
+        model=model,
+        use_rag=use_rag,
+    )["response"]
 

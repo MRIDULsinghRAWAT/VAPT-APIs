@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.db.session import init_db
 from app.api.v1 import router as api_v1_router
+from app.services.rag_service import rag_service
 
 
 @asynccontextmanager
@@ -23,6 +24,7 @@ async def lifespan(app: FastAPI):
     """Startup / shutdown lifecycle."""
     # ── Startup ──
     await init_db()
+    rag_service.initialize()
     yield
     # ── Shutdown ──
     # cleanup resources if needed

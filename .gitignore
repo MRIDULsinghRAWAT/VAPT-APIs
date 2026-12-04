@@ -20,9 +20,10 @@ env/
 .env.local
 .env.*.local
 
-# Database
+# Database & Vector Store
 *.db
 *.sqlite3
+backend/data/
 
 # Node
 node_modules/
