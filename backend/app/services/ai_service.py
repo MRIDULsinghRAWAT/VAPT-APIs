@@ -21,7 +21,7 @@ def _get_model():
     if not key or "your-gemini" in key:
         raise ValueError("GEMINI_API_KEY is not configured in .env file.")
     genai.configure(api_key=key)
-    return genai.GenerativeModel("gemini-3.8-flash")
+    return genai.GenerativeModel("gemini-2.5-flash")
 
 
 # ── 1. AI-Powered Remediation ──────────────────────────────────────────────
