@@ -4,6 +4,23 @@ This guide is structured to help you excel in **Application Security (AppSec)**,
 
 ---
 
+## Visual Project Overview (Problem -> Solution -> Working -> Features -> Impact -> Why Different)
+
+```mermaid
+flowchart TD
+    P["1. THE PROBLEM<br/>Traditional scanners crawl HTML & miss Web API logic flaws<br/>Manual pentesting costs $5k-$25k & slows DevSecOps"] --> S["2. OUR SOLUTION: APISentry<br/>Spec-Aware Automated VAPT Framework for Web APIs"]
+
+    S --> W1["3. HOW IT WORKS: Spec Ingestion<br/>OpenAPI 3.x / Swagger 2.0 (JSON/YAML)<br/>Maps endpoints, params, schemas & JWT/API Key auth"]
+    W1 --> W2["5 OWASP-Aligned Attack Modules (Async httpx)<br/>1. BOLA/IDOR (API1) | 2. Broken Auth / alg:none (API2)<br/>3. Excessive Data Exposure (API3) | 4. Rate Limiting (API4)<br/>5. Mass Assignment (API6)"]
+    W2 --> W3["Scoring & Exploit Chaining<br/>CVSS v3.1 Severity + PoC Evidence<br/>Kill-Chain Correlation (e.g. BOLA -> Data Leak -> Takeover)"]
+    W3 --> W4["4. KEY FEATURES & OUTPUTS<br/>• React 19 Dashboard (Topology, Heatmap, Scorecard)<br/>• RAG AI Assistant (ChromaDB + Gemini) & 1-Click Fixes<br/>• HTML/PDF Reports (Jinja2/WeasyPrint) & SQLite Vault"]
+
+    W4 --> I["5. BUSINESS & DOMAIN IMPACT<br/>• 80%+ reduction in manual testing effort<br/>• 100% open-source (zero licensing fees)<br/>• Protects Fintech, Healthcare & SaaS from API breaches"]
+    W4 --> D["6. HOW IT DIFFERS FROM OTHER VAPT<br/>• Spec-aware recon (not HTML crawling)<br/>• Tests BOLA & JWT alg:none forgery<br/>• Multi-stage Exploit Chaining<br/>• RAG-grounded AI remediation & chat"]
+```
+
+---
+
 ## 1. Fundamentals & Core Definitions (The Absolute Basics)
 
 Interviewers frequently start with foundational questions to evaluate conceptual clarity before diving into project architecture.
